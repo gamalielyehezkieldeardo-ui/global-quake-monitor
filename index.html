@@ -112,8 +112,12 @@
       const place = props.flynn_region || 'Unknown Region';
       const time = new Date(props.time).toUTCString();
       const depth = Number(props.depth).toFixed(1);
+      const lat = props.lat;
+      const lon = props.lon;
       const unid = props.unid;
-      const detailUrl = `https://seismicportal.eu{unid}`;
+
+      // Membuka titik lokasi gempa langsung di peta OpenStreetMap berdasarkan koordinat
+      const mapUrl = `https://openstreetmap.org{lat}&mlon=${lon}#map=7/${lat}/${lon}`;
 
       let severityClass = 'minor';
       if (mag >= 5.5) severityClass = 'high';
@@ -127,8 +131,8 @@
         <div class="info">
           <h3>${place} <span class="badge-action">${actionType}</span></h3>
           <p><strong>Time:</strong> ${time}</p>
-          <p><strong>Depth:</strong> ${depth} km</p>
-          <a href="${detailUrl}" target="_blank" rel="noopener">View Event Details →</a>
+          <p><strong>Depth:</strong> ${depth} km (${lat}, ${lon})</p>
+          <a href="${mapUrl}" target="_blank" rel="noopener">View Epicenter on Map →</a>
         </div>
       `;
       return card;
@@ -145,20 +149,18 @@
       ws.onmessage = (event) => {
         try {
           const msg = JSON.parse(event.data);
-          const action = msg.action; // 'create', 'update', atau 'delete'
+          const action = msg.action;
           const props = msg.data && msg.data.properties;
 
           if (!props) return;
 
           const existingCard = document.getElementById(`quake-${props.unid}`);
 
-          // Jika server mengirim perintah hapus (delete)
           if (action === 'delete') {
             if (existingCard) existingCard.remove();
             return;
           }
 
-          // Jika 'create' atau 'update'
           statusEl.style.display = 'none';
           const newCard = createQuakeCard(props, action);
 
@@ -168,7 +170,6 @@
             listEl.prepend(newCard);
           }
 
-          // Batasi maksimal 50 kartu di layar agar browser tetap ringan
           if (listEl.children.length > 50) {
             listEl.lastElementChild.remove();
           }
@@ -188,7 +189,6 @@
 
     connectWebSocket();
 
-    // Registrasi Service Worker PWA
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js')
