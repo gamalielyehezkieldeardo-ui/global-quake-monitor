@@ -5,11 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Global Quake Monitor</title>
   
-  <!-- Ikon kecil di tab browser (Favicon) -->
   <link rel="icon" type="image/png" href="./android-chrome-192x192.png">
   <link rel="apple-touch-icon" href="./android-chrome-192x192.png">
-
-  <!-- Link ke Manifest PWA -->
   <link rel="manifest" href="./manifest.json">
   <meta name="theme-color" content="#0f172a">
   <style>
@@ -25,7 +22,20 @@
       margin-bottom: 24px;
     }
     h1 { margin: 0 0 8px 0; font-size: 1.5rem; }
-    p.subtitle { color: #94a3b8; margin: 0; font-size: 0.9rem; }
+    p.subtitle { color: #94a3b8; margin: 0 0 12px 0; font-size: 0.9rem; }
+    .live-badge {
+      display: inline-block;
+      background: #1e293b;
+      border: 1px solid #334155;
+      padding: 5px 14px;
+      border-radius: 20px;
+      font-size: 0.85rem;
+      color: #94a3b8;
+    }
+    .live-badge.connected {
+      border-color: #22c55e;
+      color: #4ade80;
+    }
     .container {
       max-width: 700px;
       margin: 0 auto;
@@ -39,20 +49,36 @@
       align-items: center;
       gap: 16px;
       border-left: 5px solid #38bdf8;
+      animation: slideIn 0.35s ease;
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-10px); }
+      to { opacity: 1; transform: translateY(0); }
     }
     .card.high { border-left-color: #ef4444; }
     .card.medium { border-left-color: #f59e0b; }
+    .card.minor { border-left-color: #64748b; }
     .mag {
-      font-size: 1.4rem;
+      font-size: 1.3rem;
       font-weight: bold;
       background: #334155;
-      padding: 10px 14px;
+      padding: 10px 12px;
       border-radius: 8px;
-      min-width: 50px;
+      min-width: 48px;
       text-align: center;
     }
     .info h3 { margin: 0 0 6px 0; font-size: 1rem; }
     .info p { margin: 0; font-size: 0.85rem; color: #cbd5e1; }
+    .badge-action {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: #334155;
+      color: #38bdf8;
+      margin-left: 6px;
+      text-transform: uppercase;
+    }
     .info a {
       display: inline-block;
       margin-top: 8px;
@@ -60,82 +86,114 @@
       text-decoration: none;
       font-size: 0.85rem;
     }
-    #status { text-align: center; color: #94a3b8; }
+    #status { text-align: center; color: #94a3b8; margin-top: 30px; }
   </style>
 </head>
 <body>
 
   <header>
     <h1>🌍 Global Quake Monitor</h1>
-    <p class="subtitle">Real-time M4.5+ Global Seismic Activity</p>
+    <p class="subtitle">Live Seismic WebSocket Stream (All Magnitudes)</p>
+    <div id="ws-status" class="live-badge">⚪ Connecting to WebSocket...</div>
   </header>
 
   <div class="container">
-    <p id="status">Fetching latest seismic data...</p>
+    <p id="status">Connected. Waiting for incoming live seismic events...</p>
     <div id="quake-list"></div>
   </div>
 
   <script>
-    // Fetch Data dari API EMSC (SeismicPortal)
-    const QUAKE_API = 'https://seismicportal.eu';
+    const listEl = document.getElementById('quake-list');
+    const statusEl = document.getElementById('status');
+    const wsStatusEl = document.getElementById('ws-status');
 
-    async function fetchEarthquakes() {
-      const listEl = document.getElementById('quake-list');
-      const statusEl = document.getElementById('status');
+    function createQuakeCard(props, actionType) {
+      const mag = Number(props.mag).toFixed(1);
+      const place = props.flynn_region || 'Unknown Region';
+      const time = new Date(props.time).toUTCString();
+      const depth = Number(props.depth).toFixed(1);
+      const unid = props.unid;
+      const detailUrl = `https://seismicportal.eu{unid}`;
 
-      try {
-        const response = await fetch(QUAKE_API);
-        const data = await response.json();
-        const quakes = data.features;
+      let severityClass = 'minor';
+      if (mag >= 5.5) severityClass = 'high';
+      else if (mag >= 4.0) severityClass = 'medium';
 
-        statusEl.style.display = 'none';
-
-        if (!quakes || quakes.length === 0) {
-          statusEl.style.display = 'block';
-          statusEl.textContent = 'No M4.5+ earthquakes found.';
-          return;
-        }
-
-        quakes.forEach(quake => {
-          const props = quake.properties;
-          const mag = Number(props.mag).toFixed(1);
-          const place = props.flynn_region || 'Unknown Region';
-          const time = new Date(props.time).toUTCString();
-          const depth = Number(props.depth).toFixed(1);
-          const unid = props.unid;
-          const detailUrl = `https://seismicportal.eu{unid}`;
-
-          let severityClass = '';
-          if (mag >= 6.0) severityClass = 'high';
-          else if (mag >= 5.0) severityClass = 'medium';
-
-          const card = document.createElement('div');
-          card.className = `card ${severityClass}`;
-          card.innerHTML = `
-            <div class="mag">${mag}</div>
-            <div class="info">
-              <h3>${place}</h3>
-              <p><strong>Time:</strong> ${time}</p>
-              <p><strong>Depth:</strong> ${depth} km</p>
-              <a href="${detailUrl}" target="_blank" rel="noopener">View Event Details →</a>
-            </div>
-          `;
-          listEl.appendChild(card);
-        });
-      } catch (error) {
-        statusEl.textContent = 'Failed to load data. Please check your internet connection.';
-        console.error(error);
-      }
+      const card = document.createElement('div');
+      card.id = `quake-${unid}`;
+      card.className = `card ${severityClass}`;
+      card.innerHTML = `
+        <div class="mag">${mag}</div>
+        <div class="info">
+          <h3>${place} <span class="badge-action">${actionType}</span></h3>
+          <p><strong>Time:</strong> ${time}</p>
+          <p><strong>Depth:</strong> ${depth} km</p>
+          <a href="${detailUrl}" target="_blank" rel="noopener">View Event Details →</a>
+        </div>
+      `;
+      return card;
     }
 
-    fetchEarthquakes();
+    function connectWebSocket() {
+      const ws = new WebSocket('wss://www.seismicportal.eu/standing_order/websocket');
 
-    // Registrasi Service Worker PWA (Khusus GitHub Pages)
+      ws.onopen = () => {
+        wsStatusEl.textContent = '🟢 Live Stream Active';
+        wsStatusEl.classList.add('connected');
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          const action = msg.action; // 'create', 'update', atau 'delete'
+          const props = msg.data && msg.data.properties;
+
+          if (!props) return;
+
+          const existingCard = document.getElementById(`quake-${props.unid}`);
+
+          // Jika server mengirim perintah hapus (delete)
+          if (action === 'delete') {
+            if (existingCard) existingCard.remove();
+            return;
+          }
+
+          // Jika 'create' atau 'update'
+          statusEl.style.display = 'none';
+          const newCard = createQuakeCard(props, action);
+
+          if (existingCard) {
+            existingCard.replaceWith(newCard);
+          } else {
+            listEl.prepend(newCard);
+          }
+
+          // Batasi maksimal 50 kartu di layar agar browser tetap ringan
+          if (listEl.children.length > 50) {
+            listEl.lastElementChild.remove();
+          }
+        } catch (e) {
+          console.error('Parse error:', e);
+        }
+      };
+
+      ws.onclose = () => {
+        wsStatusEl.textContent = '🟠 Reconnecting...';
+        wsStatusEl.classList.remove('connected');
+        setTimeout(connectWebSocket, 3000);
+      };
+
+      ws.onerror = () => ws.close();
+    }
+
+    connectWebSocket();
+
+    // Registrasi Service Worker PWA
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js')
-          .then(reg => console.log('PWA Service Worker registered:', reg.scope))
-          .catch(err => console.error('PWA Registration failed:', err));
+          .then(reg => console.log('PWA registered:', reg.scope))
+          .catch(err => console.error('PWA failed:', err));
       });
     }
   </script>
