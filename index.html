@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Global Quake Monitor</title>
+  <!-- Link ke Manifest PWA -->
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#0f172a">
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background-color: #0f172a;
+      color: #f8fafc;
+      margin: 0;
+      padding: 20px;
+    }
+    header {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+    h1 { margin: 0 0 8px 0; font-size: 1.5rem; }
+    p.subtitle { color: #94a3b8; margin: 0; font-size: 0.9rem; }
+    .container {
+      max-width: 700px;
+      margin: 0 auto;
+    }
+    .card {
+      background: #1e293b;
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      border-left: 5px solid #38bdf8;
+    }
+    .card.high { border-left-color: #ef4444; }
+    .card.medium { border-left-color: #f59e0b; }
+    .mag {
+      font-size: 1.4rem;
+      font-weight: bold;
+      background: #334155;
+      padding: 10px 14px;
+      border-radius: 8px;
+      min-width: 50px;
+      text-align: center;
+    }
+    .info h3 { margin: 0 0 6px 0; font-size: 1rem; }
+    .info p { margin: 0; font-size: 0.85rem; color: #cbd5e1; }
+    .info a {
+      display: inline-block;
+      margin-top: 8px;
+      color: #38bdf8;
+      text-decoration: none;
+      font-size: 0.85rem;
+    }
+    #status { text-align: center; color: #94a3b8; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>🌍 Global Quake Monitor</h1>
+    <p class="subtitle">Real-time M4.5+ Seismic Activity (Past 24 Hours)</p>
+  </header>
+
+  <div class="container">
+    <p id="status">Fetching latest seismic data...</p>
+    <div id="quake-list"></div>
+  </div>
+
+  <script>
+    // Fetch Data dari API Seismik Global
+    const QUAKE_API = 'https://usgs.gov';
+
+    async function fetchEarthquakes() {
+      const listEl = document.getElementById('quake-list');
+      const statusEl = document.getElementById('status');
+
+      try {
+        const response = await fetch(QUAKE_API);
+        const data = await response.json();
+        const quakes = data.features;
+
+        statusEl.style.display = 'none';
+
+        if (quakes.length === 0) {
+          statusEl.style.display = 'block';
+          statusEl.textContent = 'No M4.5+ earthquakes recorded in the past 24 hours.';
+          return;
+        }
+
+        quakes.forEach(quake => {
+          const mag = quake.properties.mag.toFixed(1);
+          const place = quake.properties.place;
+          const time = new Date(quake.properties.time).toUTCString();
+          const url = quake.properties.url;
+          const depth = quake.geometry.coordinates[2].toFixed(1);
+
+          let severityClass = '';
+          if (mag >= 6.0) severityClass = 'high';
+          else if (mag >= 5.0) severityClass = 'medium';
+
+          const card = document.createElement('div');
+          card.className = `card ${severityClass}`;
+          card.innerHTML = `
+            <div class="mag">${mag}</div>
+            <div class="info">
+              <h3>${place}</h3>
+              <p><strong>Time:</strong> ${time}</p>
+              <p><strong>Depth:</strong> ${depth} km</p>
+              <a href="${url}" target="_blank" rel="noopener">View Event Details →</a>
+            </div>
+          `;
+          listEl.appendChild(card);
+        });
+      } catch (error) {
+        statusEl.textContent = 'Failed to load data. You might be offline.';
+        console.error(error);
+      }
+    }
+
+    fetchEarthquakes();
+
+    // Registrasi Service Worker PWA (Khusus struktur GitHub Pages)
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js')
+          .then(reg => console.log('PWA Service Worker registered:', reg.scope))
+          .catch(err => console.error('PWA Registration failed:', err));
+      });
+    }
+  </script>
+</body>
+</html>
