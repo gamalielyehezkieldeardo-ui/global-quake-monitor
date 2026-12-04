@@ -1,4 +1,4 @@
-const CACHE_NAME = 'global-quake-pwa-v3';
+const CACHE_NAME = 'global-quake-pwa-v5';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
