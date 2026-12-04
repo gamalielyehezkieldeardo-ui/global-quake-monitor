@@ -67,7 +67,7 @@
 
   <header>
     <h1>🌍 Global Quake Monitor</h1>
-    <p class="subtitle">Real-time M4.5+ Seismic Activity (Past 24 Hours)</p>
+    <p class="subtitle">Real-time M4.5+ Global Seismic Activity</p>
   </header>
 
   <div class="container">
@@ -76,8 +76,8 @@
   </div>
 
   <script>
-    // Fetch Data dari API Seismik Global
-    const QUAKE_API = 'https://usgs.gov';
+    // Fetch Data dari API EMSC (SeismicPortal)
+    const QUAKE_API = 'https://seismicportal.eu';
 
     async function fetchEarthquakes() {
       const listEl = document.getElementById('quake-list');
@@ -90,18 +90,20 @@
 
         statusEl.style.display = 'none';
 
-        if (quakes.length === 0) {
+        if (!quakes || quakes.length === 0) {
           statusEl.style.display = 'block';
-          statusEl.textContent = 'No M4.5+ earthquakes recorded in the past 24 hours.';
+          statusEl.textContent = 'No M4.5+ earthquakes found.';
           return;
         }
 
         quakes.forEach(quake => {
-          const mag = quake.properties.mag.toFixed(1);
-          const place = quake.properties.place;
-          const time = new Date(quake.properties.time).toUTCString();
-          const url = quake.properties.url;
-          const depth = quake.geometry.coordinates[2].toFixed(1);
+          const props = quake.properties;
+          const mag = Number(props.mag).toFixed(1);
+          const place = props.flynn_region || 'Unknown Region';
+          const time = new Date(props.time).toUTCString();
+          const depth = Number(props.depth).toFixed(1);
+          const unid = props.unid;
+          const detailUrl = `https://seismicportal.eu{unid}`;
 
           let severityClass = '';
           if (mag >= 6.0) severityClass = 'high';
@@ -115,20 +117,20 @@
               <h3>${place}</h3>
               <p><strong>Time:</strong> ${time}</p>
               <p><strong>Depth:</strong> ${depth} km</p>
-              <a href="${url}" target="_blank" rel="noopener">View Event Details →</a>
+              <a href="${detailUrl}" target="_blank" rel="noopener">View Event Details →</a>
             </div>
           `;
           listEl.appendChild(card);
         });
       } catch (error) {
-        statusEl.textContent = 'Failed to load data. You might be offline.';
+        statusEl.textContent = 'Failed to load data. Please check your internet connection.';
         console.error(error);
       }
     }
 
     fetchEarthquakes();
 
-    // Registrasi Service Worker PWA (Khusus struktur GitHub Pages)
+    // Registrasi Service Worker PWA (Khusus GitHub Pages)
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js')
